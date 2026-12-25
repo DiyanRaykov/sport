@@ -8,6 +8,15 @@
     return;
   }
 
+  // Навик с няколко часа става по един ред за всеки час, а дихателният цикъл се разгръща в стъпки.
+  const HABITS = P.habits.flatMap((h) => {
+    const b = h.breath, steps = b
+      ? [["Приготви се", b.prep || 5], ...Array.from({ length: b.cycles }, (_, i) =>
+        [["Вдишване", b.in, "in"], ["Задържане", b.hold, "hold"], ["Издишване", b.out, "out"]].filter((s) => s[1] > 0).map((s) => [...s, `${i + 1} от ${b.cycles}`])).flat()]
+      : h.steps;
+    return (h.times || [h.time]).map((time, i) => ({ ...h, steps, time, id: h.times ? `${h.id}-${i + 1}` : h.id }));
+  });
+
   /* ---------- Дати и текст ---------- */
   const DAYS = ["неделя", "понеделник", "вторник", "сряда", "четвъртък", "петък", "събота"];
   const MONTHS = ["януари", "февруари", "март", "април", "май", "юни", "юли", "август", "септември", "октомври", "ноември", "декември"];
@@ -106,6 +115,18 @@
       o.start(t); o.stop(t + 0.32);
     }
   }
+  // Дишането се следи и със затворени очи: всяка фаза има свой тон и своя вибрация.
+  const PHASE = { in: [523, [400]], hold: [784, [120, 100, 120]], out: [349, [120, 80, 120, 80, 120]] };
+  function phaseSound(kind) {
+    const [freq, vib] = PHASE[kind];
+    navigator.vibrate?.(vib);
+    if (!db.settings.sound || !audio) return;
+    if (audio.state !== "running") audio.resume();
+    const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+    o.frequency.value = freq; o.connect(g).connect(audio.destination);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.05); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.8);
+    o.start(t); o.stop(t + 0.85);
+  }
   async function keepAwake() {
     if (!timer || lock || document.visibilityState !== "visible") return;
     try {
@@ -138,16 +159,16 @@
       if (timer.done) { timer.done(); render(); }
       return drawDock();
     }
-    if (moved) { beep(2); return drawDock(); }
+    if (moved) { const kind = timer.steps[timer.i][2]; if (kind) phaseSound(kind); else beep(2); return drawDock(); }
     const t = dock.querySelector(".t"); if (t) t.textContent = clock(Math.ceil((timer.end - now) / 1000));
   }
   function drawDock() {
     dock.hidden = false; document.body.classList.add("docked"); dock.classList.toggle("over", !!timer.over);
-    const [label] = timer.steps[timer.i];
+    const [label, sec, kind, cycle] = timer.steps[timer.i], left = Math.max(0, timer.end - Date.now()), guided = timer.steps.some((s) => s[2]);
     dock.innerHTML = timer.over
       ? `<div><span class="l" role="status"><b>${timer.steps.length > 1 ? "Готово" : "Почивката свърши"}</b></span><button class="btn" data-a="timer-stop">Затвори</button></div>`
-      : `<div><span class="t" role="timer">${clock(Math.max(0, Math.ceil((timer.end - Date.now()) / 1000)))}</span><span class="l">${esc(label)}</span>
-         <button class="btn" data-a="timer-add" aria-label="Добави 30 секунди">+30</button><button class="btn" data-a="timer-stop">Стоп</button></div>`;
+      : `<div><span class="t" role="timer">${clock(Math.ceil(left / 1000))}</span><span class="l">${kind ? `<b class="phase">${label}</b><br>${cycle}` : esc(label)}</span>
+         ${guided ? "" : `<button class="btn" data-a="timer-add" aria-label="Добави 30 секунди">+30</button>`}<button class="btn" data-a="timer-stop">Стоп</button></div>${kind ? `<div class="breath ${kind}" aria-hidden="true"><i style="animation-duration:${sec}s;animation-delay:-${(sec - left / 1000).toFixed(2)}s"></i></div>` : ""}`;
   }
 
   /* ---------- Екран „Днес“ ---------- */
@@ -163,7 +184,7 @@
     const next = future ? null : sets.find((s) => !setLog(k, s.id).done && !setLog(k, s.id).skipped);
     const g = protein(k), tg = target(k);
     const rows = [
-      ...P.habits.map((h) => ({ time: h.time, done: !!d.habits?.[h.id], html: rowHabit(h, d, dis), show: h.when })),
+      ...HABITS.map((h) => ({ time: h.time, done: !!d.habits?.[h.id], html: rowHabit(h, d, dis), show: h.when })),
       ...sets.map((s) => ({ time: s.time, done: !!setLog(k, s.id).done, cls: "set", html: rowSet(s, k, s === next, dis) })),
       ...P.meals.filter((m) => m.days.includes(t)).map((m) => ({ time: m.time, done: m.items.some((i) => d.meals?.[i.id] != null), html: rowMeal(m, k, dis) })),
     ].sort((a, b) => a.time.localeCompare(b.time));
@@ -425,7 +446,7 @@
     menu(b) { edit(cur()).menu = b.dataset.id; save(); render(); },
     habit(b) { const h = (edit(cur()).habits ||= {}); if (h[b.dataset.id]) delete h[b.dataset.id]; else h[b.dataset.id] = true; save(); render(); },
     "habit-timer"(b) {
-      const h = P.habits.find((x) => x.id === b.dataset.id), k = cur();
+      const h = HABITS.find((x) => x.id === b.dataset.id), k = cur();
       startTimer(h.steps, () => { (edit(k).habits ||= {})[h.id] = true; save(); });
     },
     meal(b) {

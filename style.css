@@ -111,6 +111,13 @@ form[data-f=ex] { margin-top: 16px; }
 #dock .t { font: 800 52px/1 var(--display); font-variant-numeric: tabular-nums; min-width: 92px; }
 #dock .l { flex: 1; line-height: 1.2; font-size: 17px; min-width: 0; }
 #dock .btn { border-color: currentColor; padding: 8px 14px; }
+#dock .phase { font: 800 28px/1.1 var(--display); }
+/* Лентата се пълни при вдишване, стои пълна при задържане и се изпразва при издишване */
+#dock .breath { display: block; height: 14px; margin-top: 12px; border-radius: 7px; background: #39424a; overflow: hidden; }
+.breath i { display: block; height: 100%; background: var(--strap); transform-origin: left; }
+.breath.in i { animation: fill linear both; }
+.breath.out i { animation: fill linear both reverse; }
+@keyframes fill { from { transform: scaleX(0); } to { transform: scaleX(1); } }
 #dock :focus-visible { outline-color: currentColor; }
 
 #tabs { position: fixed; z-index: 4; left: 0; right: 0; bottom: 0; display: flex; justify-content: center; background: var(--surface); border-top: 1px solid var(--line); padding: 0 8px env(safe-area-inset-bottom); }
