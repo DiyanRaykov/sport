@@ -45,7 +45,7 @@
   };
   const tick = `<span class="tick">${I.check}</span>`;
 
-  /* ---------- Данни, само в този телефон ---------- */
+  /* ---------- Данни, само в това устройство ---------- */
   const STORE = "trenirovki";
   const empty = () => ({ v: 1, days: {}, measures: {}, settings: { sound: true } });
   const isObj = (o) => !!o && typeof o === "object" && !Array.isArray(o);
@@ -134,7 +134,7 @@
       if (!l) return;
       if (!timer) return l.release();
       lock = l; l.addEventListener("release", () => { if (lock === l) lock = null; });
-    } catch { /* телефонът не го позволява */ }
+    } catch { /* устройството не го позволява */ }
   }
   function startTimer(steps, done) {
     unlockAudio();
@@ -175,6 +175,9 @@
   let viewDay = null; // null = днес
   const cur = () => viewDay || today();
 
+  // На широк екран всяка част от деня е отделна колона.
+  const PARTS = [["Сутрин", "00:00", "10:00"], ["Около обяд", "10:00", "15:00"], ["Следобед", "15:00", "18:00"], ["Вечер", "18:00", "99:99"]];
+
   function itemsFor(m, k) { return m.items.filter((i) => !i.menu || i.menu === menuOf(k) || day(k).meals?.[i.id] != null); }
 
   function pageToday() {
@@ -206,8 +209,9 @@
       </section>
       ${stale ? '<p class="notice">Отдавна няма резервно копие. <a href="#more" style="color:inherit">Направи го от „Още“.</a></p>' : ""}
       ${future ? '<p class="notice">Това е планът за деня. Записва се, когато денят дойде.</p>' : ""}
-      <ol class="day">${rows.map((r) => `<li class="${r.cls || ""}${r.done ? " done" : ""}"><time>${r.time}</time><div class="body">${r.html}</div></li>`).join("")}</ol>
-      ${future ? "" : `<section class="panel"><h2>Друга храна</h2>
+      <div class="parts">${PARTS.map(([name, from, to]) => [name, rows.filter((r) => r.time >= from && r.time < to)]).filter(([, rs]) => rs.length).map(([name, rs]) => `<section class="part"><h2 class="wide-only">${name}</h2>
+        <ol class="day">${rs.map((r) => `<li class="${r.cls || ""}${r.done ? " done" : ""}"><time>${r.time}</time><div class="body">${r.html}</div></li>`).join("")}</ol></section>`).join("")}</div>
+      ${future ? "" : `<div class="extra"><section class="panel"><h2>Друга храна</h2>
         <div class="row">${P.extras.map((x, i) => `<button class="btn" data-a="extra" data-i="${i}">${esc(x.name)} <span class="num">+${x.g}</span></button>`).join("")}</div>
         <form class="row" data-f="extra"><label class="field grow">Протеин в грамове<input type="text" inputmode="decimal" name="g" autocomplete="off"></label><button class="btn" style="align-self:end">Добави</button></form>
         ${(d.extra || []).map((x, i) => `<div class="row"><span class="grow">${esc(x.n)}, <span class="num">${num(x.g)} г</span></span><button class="btn" data-a="extra-del" data-i="${i}" aria-label="Махни ${esc(x.n)}">Махни</button></div>`).join("")}
@@ -215,7 +219,7 @@
       <section class="panel"><h2>Промени този ден</h2>
         <p class="muted small">Ако преместиш тренировка или поста.</p>
         <div class="seg">${Object.entries(TYPES).map(([id, n]) => `<button data-a="type" data-id="${id}" aria-pressed="${t === id}">${n}</button>`).join("")}</div>
-      </section>`}`;
+      </section></div>`}`;
   }
   const firstUse = () => { const k = Object.keys(db.days).concat(Object.keys(db.measures)).sort()[0]; return k ? date(k).getTime() : Date.now(); };
 
@@ -278,7 +282,9 @@
     const e = ex[S.i], d = S.draft, last = history(e.id, S.k)[0], adv = advice(e, S.k), end = S.i === ex.length - 1;
     const label = end ? "Запиши и завърши" : e.rest ? `Запиши и почивай ${clock(e.rest)}` : "Запиши и продължи";
     return top + `
-      <div class="dots">${ex.map((x, i) => `<button data-a="goto" data-i="${i}" aria-label="${esc(x.name)}" class="${l.ex?.[x.id] ? "logged" : ""}"${i === S.i ? ' aria-current="step"' : ""}><i></i></button>`).join("")}</div>
+      <ol class="exlist wide-only">${ex.map((x, i) => { const y = l.ex?.[x.id];
+        return `<li><button data-a="goto" data-i="${i}" class="${y ? "ok" : ""}"${i === S.i ? ' aria-current="step"' : ""}>${tick}<span><b>${esc(x.name)}</b><br><span class="muted small">${y ? (y.r != null ? result(y) : "готово") : x.noLog ? "загряване" : `${range(x.reps)} повт.${x.perLeg ? " на крак" : ""} · RIR ${range(x.rir)}`}</span></span></button></li>`; }).join("")}</ol>
+      <div class="exmain"><div class="dots">${ex.map((x, i) => `<button data-a="goto" data-i="${i}" aria-label="${esc(x.name)}" class="${l.ex?.[x.id] ? "logged" : ""}"${i === S.i ? ' aria-current="step"' : ""}><i></i></button>`).join("")}</div>
       <p class="muted">Упражнение ${S.i + 1} от ${ex.length}</p>
       <h1>${esc(e.name)}</h1>
       ${e.noLog ? "" : `<p class="target">${range(e.reps)} повт.${e.perLeg ? " на крак" : ""} · RIR ${range(e.rir)}</p>`}
@@ -300,7 +306,7 @@
         ${s.short && !S.short && S.i < s.short ? `<button class="link grow" data-a="short">Само първите ${s.short}</button>` : ""}
         ${S.short ? '<button class="link grow" data-a="long">Всички упражнения</button>' : ""}
         ${l.done ? "" : `<button class="link grow" data-a="skip-set">${Object.keys(l.ex || {}).length ? "Завърши дотук" : "Пропусни сета"}</button>`}
-      </div>`;
+      </div></div>`;
   }
   function readForm() {
     const f = $("form[data-f=ex]"); if (!f || !f.r) return;
@@ -331,11 +337,11 @@
       <button data-a="logtab" data-id="days" aria-pressed="${logTab === "days"}">По дни</button><button data-a="logtab" data-id="ex" aria-pressed="${logTab === "ex"}">По упражнения</button></div>`;
     if (logTab === "days") {
       const ks = Object.keys(db.days).filter((k) => Object.values(day(k).sets || {}).some((s) => s.ex) || protein(k) > 0).sort().reverse();
-      return seg + (ks.length ? ks.slice(0, 60).map((k) => {
+      return seg + (ks.length ? `<div class="cards">${ks.slice(0, 60).map((k) => {
         const ss = Object.entries(day(k).sets || {}).filter(([, s]) => s.ex);
         return `<details class="panel"><summary><span>${longDate(k)}<br><span class="muted small">${[ss.length && `${ss.length} ${ss.length === 1 ? "сет" : "сета"}`, protein(k) && `${num(protein(k))} г протеин`].filter(Boolean).join(" · ")}</span></span></summary>
           ${ss.map(([id, s]) => `<h3>${esc(setById(id)?.name || "Стар сет")}</h3><table><tbody>${Object.values(s.ex).map((x) => `<tr><td>${esc(x.n)}${x.note ? `<br><span class="muted small">${esc(x.note)}</span>` : ""}${x.pain ? '<br><span class="pain">Болка в става</span>' : ""}</td><td class="n">${x.r != null ? result(x) : "готово"}</td></tr>`).join("")}</tbody></table>`).join("")}
-          <button class="btn" data-a="open-day" data-k="${k}">Отвори деня</button></details>`; }).join("")
+          <button class="btn" data-a="open-day" data-k="${k}">Отвори деня</button></details>`; }).join("")}</div>`
         : '<p class="panel">Тук ще се появят тренировките, след като запишеш първия сет от „Днес“.</p>');
     }
     const names = new Map();
@@ -344,24 +350,24 @@
     if (!names.has(logEx)) logEx = [...names.keys()].find((id) => history(id).length) || [...names.keys()][0];
     const h = history(logEx);
     return seg + `<label class="field">Упражнение<select data-c="logex">${[...names].map(([id, n]) => `<option value="${esc(id)}"${id === logEx ? " selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-      <section class="panel" style="margin-top:14px">${h.length ? `<h2>Повторения</h2>${chart("reps", h.map((x) => ({ d: x.d, y: x.r, t: result(x) })).reverse(), "")}
+      <section class="panel exlog" style="margin-top:14px">${h.length ? `<div><h2>Повторения</h2>${chart("reps", h.map((x) => ({ d: x.d, y: x.r, t: result(x) })).reverse(), "")}</div>
         <table><thead><tr><th>Дата</th><th class="n">Повт.</th><th class="n">RIR</th><th class="n">Кг</th><th>Бележка</th></tr></thead><tbody>${h.map((x) => `<tr><td>${shortDate(x.d)}</td><td class="n">${x.r}</td><td class="n">${x.rir == null ? "–" : x.rir === 4 ? "4+" : x.rir}</td><td class="n">${x.kg == null ? "–" : num(x.kg)}</td><td>${esc(x.note || "")}${x.pain ? ' <span class="pain">Болка</span>' : ""}</td></tr>`).join("")}</tbody></table>`
         : "<p>Още няма записи за това упражнение.</p>"}</section>`;
   }
 
   /* ---------- Графика: една линия, докосване показва точката ---------- */
-  const charts = {};
+  const charts = {}, wide = matchMedia("(min-width: 1000px)");
   function chart(id, pts, unit) {
     if (pts.length < 2) return `<p class="muted">Графиката се появява след втория запис.</p>`;
     pts = pts.slice(-60);
-    const W = 340, H = 190, L = 34, R = 14, T = 12, B = 28;
+    const W = wide.matches ? 620 : 340, H = wide.matches ? 260 : 190, L = 34, R = 14, T = 12, B = 28;
     let lo = Math.min(...pts.map((p) => p.y)), hi = Math.max(...pts.map((p) => p.y));
     const step = [1, 2, 5, 10, 20, 50].find((s) => (hi - lo) / s <= 3) || 100;
     lo = Math.floor(lo / step) * step; hi = Math.ceil(hi / step) * step; if (hi === lo) { lo -= step; hi += step; } lo = Math.max(0, lo);
     const t0 = date(pts[0].d).getTime(), t1 = date(pts.at(-1).d).getTime();
     const x = (d) => L + 6 + ((date(d).getTime() - t0) / (t1 - t0 || 1)) * (W - L - R - 6), y = (v) => H - B - ((v - lo) / (hi - lo)) * (H - T - B);
     let grid = ""; for (let v = lo; v <= hi + 1e-9; v += step) grid += `<line class="grid" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 7}" y="${y(v) + 5}" text-anchor="end">${num(v)}</text>`;
-    charts[id] = pts.map((p) => ({ ...p, x: x(p.d), unit }));
+    charts[id] = pts.map((p) => ({ ...p, x: x(p.d), unit, W }));
     const lastI = pts.length - 1;
     return `<p class="read" id="read-${id}" aria-live="polite">${readout(charts[id][lastI])}</p>
       <svg class="chart" data-chart="${id}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Графика от ${fullDate(pts[0].d)} до ${fullDate(pts[lastI].d)}. Стойностите са в таблицата отдолу.">${grid}
@@ -372,7 +378,7 @@
   const readout = (p) => `${fullDate(p.d)}: ${p.t || `${num(p.y)} ${p.unit}`}`;
   function touchChart(ev) {
     const el = ev.target.closest?.("[data-chart]"); if (!el) return;
-    const pts = charts[el.dataset.chart], b = el.getBoundingClientRect(), px = ((ev.clientX - b.left) / b.width) * 340;
+    const pts = charts[el.dataset.chart], b = el.getBoundingClientRect(), px = ((ev.clientX - b.left) / b.width) * pts[0].W;
     let best = 0; pts.forEach((p, i) => { if (Math.abs(p.x - px) < Math.abs(pts[best].x - px)) best = i; });
     el.querySelectorAll("circle").forEach((c, i) => c.classList.toggle("sel", i === best));
     $(`#read-${el.dataset.chart}`).textContent = readout(pts[best]);
@@ -387,22 +393,22 @@
       const diff = pts.at(-1).y - pts[0].y;
       return `<section class="panel"><h2>${name}</h2>${pts.length > 1 ? `<p class="muted">${diff ? `${diff > 0 ? "+" : "−"}${num(Math.abs(diff))} ${unit}` : "Без промяна"} от ${fullDate(pts[0].d)}</p>` : ""}${chart(f, pts, unit)}</section>`;
     };
-    return `<h1>Тегло и талия</h1>
+    return `<h1>Тегло и талия</h1><div class="bodygrid">
       <form class="panel" data-f="body" style="margin-top:14px"><p>Веднъж седмично, сутрин, преди хранене.</p>
         <label class="field">Дата<input type="date" name="d" value="${today()}" max="${today()}" required></label>
         <div class="row"><label class="field grow">Тегло, кг<input type="text" inputmode="decimal" name="kg" autocomplete="off"></label><label class="field grow">Талия, см<input type="text" inputmode="decimal" name="cm" autocomplete="off"></label></div>
         <button class="btn main wide">Запиши</button></form>
       ${part("kg", "Тегло", "кг")}${part("cm", "Талия", "см")}
-      ${ks.length ? `<section class="panel"><h2>Всички записи</h2><table><thead><tr><th>Дата</th><th class="n">Кг</th><th class="n">См</th><th></th></tr></thead><tbody>${[...ks].reverse().map((k) => `<tr><td>${fullDate(k)}</td><td class="n">${m[k].kg == null ? "–" : num(m[k].kg)}</td><td class="n">${m[k].cm == null ? "–" : num(m[k].cm)}</td><td class="n"><button class="link" style="padding:0" data-a="body-del" data-k="${k}" aria-label="Изтрий записа от ${fullDate(k)}">Изтрий</button></td></tr>`).join("")}</tbody></table></section>` : ""}`;
+      ${ks.length ? `<section class="panel"><h2>Всички записи</h2><table><thead><tr><th>Дата</th><th class="n">Кг</th><th class="n">См</th><th></th></tr></thead><tbody>${[...ks].reverse().map((k) => `<tr><td>${fullDate(k)}</td><td class="n">${m[k].kg == null ? "–" : num(m[k].kg)}</td><td class="n">${m[k].cm == null ? "–" : num(m[k].cm)}</td><td class="n"><button class="link" style="padding:0" data-a="body-del" data-k="${k}" aria-label="Изтрий записа от ${fullDate(k)}">Изтрий</button></td></tr>`).join("")}</tbody></table></section>` : ""}</div>`;
   }
 
   /* ---------- Още ---------- */
   function pageMore() {
     const b = db.settings.backup;
-    return `<h1>Още</h1>
+    return `<h1>Още</h1><div class="cols">
       ${broken ? '<section class="panel" style="margin-top:14px"><h2>Данните не се четат</h2><p>Нищо не е изтрито, но записът е спрян. Изтегли суровите данни, после възстанови от копие или започни начисто.</p><button class="btn" data-a="raw">Изтегли суровите данни</button></section>' : ""}
       <section class="panel" style="margin-top:14px"><h2>Резервно копие</h2>
-        <p>Дневникът е само в този телефон. Запазвай копие веднъж месечно, например в облака си.</p>
+        <p>Дневникът е само в това устройство. Запазвай копие веднъж месечно, например в облака си.</p><p>Телефонът и компютърът имат отделни дневници. За да видиш записите от единия на другия, запази копие там и го възстанови тук. Копието заменя всичко, което е записано тук.</p>
         <p class="muted small">${b ? `Последно копие: ${fullDate(key(new Date(b)))}` : "Още няма копие."}</p>
         <button class="btn main wide" data-a="export"${broken ? " disabled" : ""}>Запази копие</button>
         <label class="field">Възстанови от копие<input type="file" accept=".json,application/json" data-c="import" style="display:block;width:100%;padding:10px 0"></label></section>
@@ -415,9 +421,9 @@
         <p>${Object.entries(P.week).filter(([, t]) => t === "training").map(([d], i) => (i ? d : cap(d))).join(", ")}. Темпо ${esc(P.tempo)}.</p>
         ${P.sets.map((s) => `<details><summary>${s.time} · ${esc(s.name)}</summary><table><tbody>${s.exercises.map((e) => `<tr><td>${esc(e.name)}</td><td class="n">${e.noLog ? "загряване" : `${range(e.reps)}${e.perLeg ? " на крак" : ""}<br><span class="muted">RIR ${range(e.rir)}</span>`}</td></tr>`).join("")}</tbody></table></details>`).join("")}
         <p class="muted small">Версия на програмата: ${esc(P.version)}</p></section>
-      <section class="panel"><h2>На началния екран</h2><p><b>iPhone:</b> отвори страницата в Safari, натисни Споделяне и „Към начален екран“.</p><p><b>Android:</b> отвори менюто на Chrome и избери „Добавяне към началния екран“.</p>
+      <section class="panel"><h2>Като приложение</h2><p><b>iPhone:</b> отвори страницата в Safari, натисни Споделяне и „Към начален екран“.</p><p><b>Android:</b> отвори менюто на Chrome и избери „Добавяне към началния екран“.</p><p><b>Компютър:</b> в Chrome или Edge натисни иконата за инсталиране в края на адресното поле.</p>
         <p>Направи го преди първия запис и после отваряй само от иконата. На iPhone иконата и Safari пазят отделни дневници.</p></section>
-      <section class="panel"><h2>Изтриване</h2><button class="btn bad" data-a="wipe">Изтрий всички записи</button></section>`;
+      <section class="panel"><h2>Изтриване</h2><button class="btn bad" data-a="wipe">Изтрий всички записи</button></section></div>`;
   }
   async function download(text, name) {
     const file = new File([text], name, { type: "application/json" });
@@ -433,7 +439,7 @@
     let o; try { o = JSON.parse(await file.text()); } catch { /* невалиден файл */ }
     if (!valid(o)) { toast("Това не е копие от това приложение. Нищо не е променено."); return render(); }
     const n = Object.keys(o.days).length, m = Object.keys(o.measures).length;
-    if (!confirm(`Копието има ${n} дни и ${m} измервания. Да замени ли всичко в този телефон?`)) return render();
+    if (!confirm(`Копието има ${n} дни и ${m} измервания. Да замени ли всичко в това устройство?`)) return render();
     broken = false; db = { ...empty(), ...o }; if (save()) toast("Дневникът е възстановен."); render();
   }
 
@@ -480,7 +486,7 @@
     },
     raw() { download(localStorage.getItem(STORE) || "", `trenirovki-povredeni-${today()}.json`); },
     sound() { db.settings.sound = !db.settings.sound; save(); if (db.settings.sound) { unlockAudio(); beep(1); } render(); },
-    wipe() { if (confirm("Да изтрия ли всички записи от този телефон? Това не може да се върне без резервно копие.")) { broken = false; db = empty(); S = null; save(); render(); toast("Всички записи са изтрити."); } },
+    wipe() { if (confirm("Да изтрия ли всички записи от това устройство? Това не може да се върне без резервно копие.")) { broken = false; db = empty(); S = null; save(); render(); toast("Всички записи са изтрити."); } },
     "timer-stop"() { stopTimer(); },
     "timer-add"() { unlockAudio(); if (timer && !timer.over) { timer.end += 30000; drawDock(); } },
   };
@@ -516,11 +522,12 @@
     const a = document.activeElement?.dataset, sel = a?.a && `[data-a="${a.a}"]` + ["id", "i", "n", "k"].map((x) => (a[x] != null ? `[data-${x}="${CSS.escape(a[x])}"]` : "")).join("");
     view.innerHTML = PAGES[page]();
     tabs.innerHTML = TABS.map(([id, n, i]) => `<a href="#${id}"${id === page || (id === "today" && page === "set") ? ' aria-current="page"' : ""}>${i}${n}</a>`).join("");
-    document.body.classList.toggle("in-set", page === "set");
+    document.body.classList.toggle("in-set", page === "set"); document.body.dataset.page = page;
     if (top || page !== shown) scrollTo(0, 0); else if (sel) view.querySelector(sel)?.focus({ preventScroll: true });
     shown = page;
   }
   addEventListener("hashchange", () => render(true));
+  wide.addEventListener("change", () => { if (shown === "log" || shown === "body") render(); });
   let lastDay = today();
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;

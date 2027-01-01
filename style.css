@@ -85,6 +85,13 @@ input[type=text], input[type=number], input[type=date], select { width: 100%; mi
 .seg button { flex: 1; min-height: 46px; padding: 6px; border: 0; border-radius: 10px; background: transparent; font-weight: 600; }
 .seg button[aria-pressed=true] { background: var(--strap); color: var(--on-strap); font-weight: 750; }
 
+/* Частите на деня: на телефона се сливат в една лента */
+.wide-only { display: none; }
+.parts { margin: 18px 0; }
+.part .day { margin: 0; }
+.part:not(:first-child) .day > li:first-child::before { border-radius: 0; }
+.part:not(:last-child) .day > li:last-child::before { border-radius: 0; bottom: -4px; }
+
 /* Сет */
 .dots { display: flex; gap: 5px; margin-bottom: 20px; }
 .dots button { flex: 1; height: 44px; padding: 17px 0; border: 0; background: none; }
@@ -146,3 +153,76 @@ details summary::after { content: ""; flex: none; width: 10px; height: 10px; mar
 details[open] > summary::after { transform: rotate(225deg) translate(-3px, -3px); }
 .plain { padding-left: 22px; }
 .plain li + li { margin-top: 8px; }
+
+/* ---------- Компютър ---------- */
+@media (min-width: 1000px) {
+  .wide-only { display: block; }
+  body { padding-left: 208px; }
+  main { max-width: 1720px; padding: 28px 36px 60px; }
+  body.docked main { padding-bottom: 170px; }
+  #tabs { top: 0; right: auto; width: 208px; flex-direction: column; justify-content: flex-start; gap: 4px; padding: 30px 12px; border-top: 0; border-right: 1px solid var(--line); }
+  #tabs::before { content: "Тренировки"; font: 800 28px/1 var(--display); padding: 0 12px 22px; }
+  #tabs a { flex: none; max-width: none; height: 54px; flex-direction: row; justify-content: flex-start; gap: 14px; padding: 0 12px; border-radius: 10px; font-size: 18px; }
+  #tabs a[aria-current] { background: var(--strap); color: var(--on-strap); box-shadow: none; }
+  .in-set #tabs { display: flex; }
+  #toast { left: 208px; }
+
+  .head { margin: 0 0 16px; }
+  body[data-page=today] .head { justify-content: flex-start; }
+  body[data-page=today] .head > div { flex: none; width: 330px; }
+  .head h1 { font-size: 34px; }
+  body[data-page=today] main > p { text-align: left !important; }
+
+  /* Ден */
+  .parts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px; align-items: start; margin: 24px 0; }
+  .part > h2 { margin-bottom: 14px; }
+  .part .day > li:first-child::before { border-radius: 5px 5px 0 0 !important; }
+  .part .day > li:last-child::before { border-radius: 0 0 5px 5px !important; bottom: 20px !important; }
+  .part .day > li:only-child::before { border-radius: 5px !important; }
+  .day > li { padding-bottom: 20px; }
+  .extra { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; align-items: start; }
+
+  /* Сет: списъкът вляво, текущото упражнение вдясно */
+  .in-set main { max-width: 1180px; display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 620px); column-gap: 40px; align-content: start; }
+  .in-set .head { grid-column: 1 / -1; }
+  .in-set main > .panel { grid-column: 1 / -1; max-width: 760px; }
+  .in-set .dots { display: none; }
+  .exlist { list-style: none; margin: 0; padding: 0; }
+  .exlist button { display: flex; align-items: center; gap: 14px; width: 100%; padding: 12px 14px; border: 0; border-radius: var(--r); background: none; text-align: left; line-height: 1.3; }
+  .exlist [aria-current] { background: var(--surface); box-shadow: inset 6px 0 var(--strap); }
+  .save { position: static; }
+
+  #dock, .in-set #dock { left: auto; right: 32px; bottom: 28px; width: 520px; padding: 18px 20px; border-radius: var(--r); border: 0; box-shadow: 0 10px 36px rgb(0 0 0 / .32); }
+  .in-set #dock { right: auto; left: 236px; width: 440px; }
+  #dock .t { font-size: 64px; min-width: 124px; }
+  #dock .l { font-size: 19px; }
+  #dock .phase { font-size: 36px; }
+  #dock .breath { height: 20px; border-radius: 10px; }
+
+  /* Останалите екрани */
+  main > .seg { max-width: 520px; }
+  body[data-page=log] .field { max-width: 520px; }
+  .cards { columns: 2; column-gap: 20px; }
+  .cols { columns: 2; column-gap: 20px; margin-top: 16px; }
+  .cards > *, .cols > * { break-inside: avoid; }
+  .cols > .panel { margin-top: 0 !important; }
+  .exlog:has(table) { display: grid; grid-template-columns: minmax(0, 620px) minmax(320px, 1fr); gap: 48px; align-items: start; }
+  .exlog > * + * { margin-top: 0; }
+  .bodygrid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: start; margin-top: 16px; }
+  .bodygrid > .panel { margin: 0 !important; }
+}
+@media (min-width: 1440px) {
+  .parts { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 32px; }
+  .part { max-width: 520px; }
+  body[data-page=today] main { display: grid; grid-template-columns: 460px minmax(0, 1fr); align-items: center; }
+  body[data-page=today] main > * { grid-column: 1 / -1; }
+  body[data-page=today] main > .head { grid-column: 1; margin: 0; }
+  body[data-page=today] main > .panel { grid-column: 2; grid-row: 1; margin: 0; }
+  .cards, .cols { columns: 3; }
+  .bodygrid { grid-template-columns: 360px repeat(2, minmax(0, 620px)); }
+}
+@media (hover: hover) {
+  .btn:not(:disabled):hover, .chip:not(:disabled):hover, .icon:hover { background: var(--line); }
+  .btn.main:hover, .step button:hover { background: #ffd24d; }
+  .exlist button:not([aria-current]):hover, #tabs a:not([aria-current]):hover { background: var(--line); color: var(--ink); }
+}
