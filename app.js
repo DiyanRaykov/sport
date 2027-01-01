@@ -55,13 +55,98 @@
     if (raw) {
       const saved = JSON.parse(raw);
       if (!valid(saved)) throw new Error("format");
-      db = { ...empty(), ...saved };
+      db = withIds({ ...empty(), ...saved });
     }
   } catch { broken = true; }
 
+  /* Сливане на два дневника. Всеки запис е отделен лист с път, например "meals/mixl".
+     В "t" стои кога последно е променен или изтрит, за да победи по-новата промяна. */
+  function withIds(o) {
+    for (const d of Object.values(o.days)) {
+      const seen = {};
+      (d.extra || []).forEach((x) => { const n = `${x.n}|${x.g}`; seen[n] = (seen[n] || 0) + 1; x.id ||= `${n}|${seen[n]}`; });
+    }
+    return o;
+  }
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+  function leaves(d) {
+    const out = {};
+    for (const f of ["type", "menu"]) if (d[f]) out[f] = d[f];
+    for (const f of ["habits", "meals"]) for (const [id, v] of Object.entries(d[f] || {})) out[`${f}/${id}`] = v;
+    for (const x of d.extra || []) out[`extra/${x.id}`] = x;
+    for (const [id, { ex, ...state }] of Object.entries(d.sets || {})) {
+      if (Object.keys(state).length) out[`state/${id}`] = state;
+      for (const [e, x] of Object.entries(ex || {})) out[`ex/${id}/${e}`] = x;
+    }
+    return out;
+  }
+  function fromLeaves(l, t) {
+    const d = {};
+    for (const [p, v] of Object.entries(l)) {
+      const [f, id, e] = p.split("/");
+      if (f === "type" || f === "menu") d[f] = v;
+      else if (f === "habits" || f === "meals") (d[f] ||= {})[id] = v;
+      else if (f === "extra") (d.extra ||= []).push(v);
+      else if (f === "state") Object.assign(((d.sets ||= {})[id] ||= {}), v);
+      else if (f === "ex") ((((d.sets ||= {})[id] ||= {}).ex ||= {})[e] = v);
+    }
+    if (Object.keys(t).length) d.t = t;
+    return d;
+  }
+  const flat = (m) => Object.fromEntries(Object.entries(m || {}).flatMap(([k, x]) => ["kg", "cm"].filter((f) => x[f] != null).map((f) => [`${k}/${f}`, x[f]])));
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  // Слага време на всичко, което е различно от последния запис, включително на изтритото.
+  let last = {};
+  function snapshot() {
+    last = { m: flat(db.measures) };
+    for (const [k, d] of Object.entries(db.days)) last[k] = leaves(d);
+    last = JSON.parse(JSON.stringify(last));
+  }
+  function stamp() {
+    const now = Date.now(), mark = (rec, a, b) => { for (const p of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[p], b[p])) (rec.t ||= {})[p] = now; };
+    for (const [k, d] of Object.entries(db.days)) mark(d, last[k] || {}, leaves(d));
+    const mt = { t: db.mt };
+    mark(mt, last.m || {}, flat(db.measures)); if (mt.t) db.mt = mt.t;
+    snapshot();
+  }
+  function mergeLeaves(a, ta = {}, b, tb = {}) {
+    const out = {}, t = { ...ta };
+    for (const p of new Set([...Object.keys(a), ...Object.keys(b), ...Object.keys(tb)])) {
+      const x = ta[p] || 0, y = tb[p] || 0;
+      const v = y > x ? b[p] : x > y ? a[p] : a[p] ?? b[p];
+      if (v != null) out[p] = v;
+      if (Math.max(x, y)) t[p] = Math.max(x, y);
+    }
+    return [out, t];
+  }
+  // Добавя записите от o към тези в устройството. Връща колко дни и измервания са се променили.
+  function merge(o) {
+    withIds(o);
+    let days = 0, measures = 0;
+    const one = P.meals.flatMap((m) => [...new Set(m.items.map((i) => i.one).filter(Boolean))].map((g) => m.items.filter((i) => i.one === g)));
+    for (const [k, d] of Object.entries(o.days)) {
+      const mine = db.days[k] || {}, before = leaves(mine), [l, t] = mergeLeaves(before, mine.t, leaves(d), d.t);
+      for (const g of one) {
+        const on = g.map((i) => `meals/${i.id}`).filter((p) => l[p] != null);
+        if (on.length > 1) { const keep = on.reduce((a, b) => ((t[b] || 0) > (t[a] || 0) || ((t[b] || 0) === (t[a] || 0) && before[b] != null) ? b : a)); on.forEach((p) => { if (p !== keep) delete l[p]; }); }
+      }
+      const was = JSON.stringify(Object.entries(before).sort()), now = JSON.stringify(Object.entries(l).sort());
+      if (was !== now) days++;
+      if (Object.keys(l).length || Object.keys(t).length) db.days[k] = fromLeaves(l, t);
+    }
+    const [l, t] = mergeLeaves(flat(db.measures), db.mt, flat(o.measures), o.mt), next = {};
+    for (const [p, v] of Object.entries(l)) { const [k, f] = p.split("/"); (next[k] ||= {})[f] = v; }
+    for (const k of new Set([...Object.keys(next), ...Object.keys(db.measures)])) if (next[k]?.kg !== db.measures[k]?.kg || next[k]?.cm !== db.measures[k]?.cm) measures++;
+    db.measures = next; if (Object.keys(t).length) db.mt = t;
+    if (o.settings?.protein && !db.settings.protein) db.settings.protein = o.settings.protein;
+    snapshot(); // времената идват от двата дневника, не се слагат нови
+    return { days, measures };
+  }
+
   function valid(o) {
-    return isObj(o) && o.v === 1 && isObj(o.days) && isObj(o.measures) && (o.settings === undefined || (isObj(o.settings) && [o.settings.protein, o.settings.backup].every((n) => n == null || typeof n === "number"))) &&
-      Object.entries(o.days).every(([k, d]) => /^\d{4}-\d\d-\d\d$/.test(k) && isObj(d) &&
+    const times = (t) => t === undefined || (isObj(t) && Object.values(t).every((n) => typeof n === "number"));
+    return isObj(o) && o.v === 1 && isObj(o.days) && isObj(o.measures) && times(o.mt) && (o.settings === undefined || (isObj(o.settings) && [o.settings.protein, o.settings.backup].every((n) => n == null || typeof n === "number"))) &&
+      Object.entries(o.days).every(([k, d]) => /^\d{4}-\d\d-\d\d$/.test(k) && isObj(d) && times(d.t) &&
         ["sets", "meals", "habits"].every((f) => d[f] === undefined || isObj(d[f])) && (d.extra === undefined || Array.isArray(d.extra)) &&
         Object.values(d.sets || {}).every((s) => isObj(s) && (s.ex === undefined || (isObj(s.ex) && Object.values(s.ex).every((x) => isObj(x) && [x.r, x.rir, x.kg].every((n) => n == null || typeof n === "number"))))) &&
         Object.values(d.meals || {}).every((g) => typeof g === "number") && (d.extra || []).every((x) => isObj(x) && typeof x.g === "number")) &&
@@ -70,6 +155,7 @@
   }
   function save() {
     if (broken) { toast("Записаните данни са повредени. Виж „Още“."); return false; }
+    stamp();
     try { localStorage.setItem(STORE, JSON.stringify(db)); return true; }
     catch { toast("Записът не успя. Направи резервно копие от „Още“."); return false; }
   }
@@ -408,10 +494,10 @@
     return `<h1>Още</h1><div class="cols">
       ${broken ? '<section class="panel" style="margin-top:14px"><h2>Данните не се четат</h2><p>Нищо не е изтрито, но записът е спрян. Изтегли суровите данни, после възстанови от копие или започни начисто.</p><button class="btn" data-a="raw">Изтегли суровите данни</button></section>' : ""}
       <section class="panel" style="margin-top:14px"><h2>Резервно копие</h2>
-        <p>Дневникът е само в това устройство. Запазвай копие веднъж месечно, например в облака си.</p><p>Телефонът и компютърът имат отделни дневници. За да видиш записите от единия на другия, запази копие там и го възстанови тук. Копието заменя всичко, което е записано тук.</p>
+        <p>Дневникът е само в това устройство. Запазвай копие веднъж месечно, например в облака си.</p><p>Телефонът и компютърът имат отделни дневници. За да събереш записите, запази копие на единия и го добави на другия. Нищо не се изтрива и не се удвоява. Ако един запис е променян и на двете места, остава по-новият.</p>
         <p class="muted small">${b ? `Последно копие: ${fullDate(key(new Date(b)))}` : "Още няма копие."}</p>
         <button class="btn main wide" data-a="export"${broken ? " disabled" : ""}>Запази копие</button>
-        <label class="field">Възстанови от копие<input type="file" accept=".json,application/json" data-c="import" style="display:block;width:100%;padding:10px 0"></label></section>
+        <label class="field">Добави записите от копие<input type="file" accept=".json,application/json" data-c="import" style="display:block;width:100%;padding:10px 0"></label></section>
       <section class="panel"><h2>Настройки</h2>
         <form data-f="protein" class="row"><label class="field grow">Дневна цел за протеин, г<input type="text" inputmode="numeric" name="g" value="${db.settings.protein || P.proteinTarget}"></label><button class="btn" style="align-self:end">Запази</button></form>
         <button class="chip" data-a="sound" aria-pressed="${!!db.settings.sound}">${tick}<span>Звук на таймера</span></button>
@@ -438,9 +524,11 @@
   async function restore(file) {
     let o; try { o = JSON.parse(await file.text()); } catch { /* невалиден файл */ }
     if (!valid(o)) { toast("Това не е копие от това приложение. Нищо не е променено."); return render(); }
-    const n = Object.keys(o.days).length, m = Object.keys(o.measures).length;
-    if (!confirm(`Копието има ${n} дни и ${m} измервания. Да замени ли всичко в това устройство?`)) return render();
-    broken = false; db = { ...empty(), ...o }; if (save()) toast("Дневникът е възстановен."); render();
+    if (broken && !confirm("Повредените данни в това устройство ще бъдат заменени с копието. Да продължа ли?")) return render();
+    broken = false;
+    const n = merge(o);
+    if (save()) toast(n.days + n.measures ? `Добавено от копието: дни ${n.days}, измервания ${n.measures}.` : "Всичко от копието вече е тук.");
+    render();
   }
 
   /* ---------- Действия ---------- */
@@ -461,7 +549,7 @@
       else { if (it.one) meal.items.forEach((i) => { if (i.one === it.one) delete m[i.id]; }); m[id] = it.g; }
       save(); render();
     },
-    extra(b) { const x = P.extras[+b.dataset.i]; (edit(cur()).extra ||= []).push({ n: x.name, g: x.g }); save(); render(); },
+    extra(b) { const x = P.extras[+b.dataset.i]; (edit(cur()).extra ||= []).push({ n: x.name, g: x.g, id: newId() }); save(); render(); },
     "extra-del"(b) { edit(cur()).extra.splice(+b.dataset.i, 1); save(); render(); },
     "open-set"(b) { unlockAudio(); openSet(b.dataset.id); },
     "close-set"() { location.hash = "today"; },
@@ -486,13 +574,13 @@
     },
     raw() { download(localStorage.getItem(STORE) || "", `trenirovki-povredeni-${today()}.json`); },
     sound() { db.settings.sound = !db.settings.sound; save(); if (db.settings.sound) { unlockAudio(); beep(1); } render(); },
-    wipe() { if (confirm("Да изтрия ли всички записи от това устройство? Това не може да се върне без резервно копие.")) { broken = false; db = empty(); S = null; save(); render(); toast("Всички записи са изтрити."); } },
+    wipe() { if (confirm("Да изтрия ли всички записи от това устройство? Това не може да се върне без резервно копие.")) { broken = false; db = empty(); last = {}; S = null; save(); render(); toast("Всички записи са изтрити."); } },
     "timer-stop"() { stopTimer(); },
     "timer-add"() { unlockAudio(); if (timer && !timer.over) { timer.end += 30000; drawDock(); } },
   };
   const F = {
     ex: saveEx,
-    extra(f) { const g = parse(f.g.value); if (g == null || g <= 0 || g > 200) return toast("Въведи грамове между 1 и 200."); (edit(cur()).extra ||= []).push({ n: "Друга храна", g }); save(); render(); },
+    extra(f) { const g = parse(f.g.value); if (g == null || g <= 0 || g > 200) return toast("Въведи грамове между 1 и 200."); (edit(cur()).extra ||= []).push({ n: "Друга храна", g, id: newId() }); save(); render(); },
     body(f) {
       const kg = parse(f.kg.value), cm = parse(f.cm.value), k = f.d.value;
       if (!k || k > today()) return toast("Избери дата до днес.");
@@ -537,9 +625,10 @@
   // Ако приложението е отворено в два прозореца, вторият взема новите записи.
   addEventListener("storage", (e) => {
     if (e.key !== STORE || !e.newValue) return;
-    try { const o = JSON.parse(e.newValue); if (valid(o)) { db = { ...empty(), ...o }; if (shown !== "set") render(); } } catch { /* пропусни */ }
+    try { const o = JSON.parse(e.newValue); if (valid(o)) { db = withIds({ ...empty(), ...o }); snapshot(); if (shown !== "set") render(); } } catch { /* пропусни */ }
   });
 
+  snapshot();
   render(true);
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
